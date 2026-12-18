@@ -1,0 +1,49 @@
+// Source: LANGUAGE.md "Moves and last use": a local of a move-only type
+// passed to a callee that may copy it, `v.push_back(j)`, while a local that
+// surely refers to it, the pointer `p`, is used later, is `move-only-held`,
+// not the Cpp1 compiler's error that the copy constructor is deleted; `move
+// j` moves it. A member call on an object of a template parameter type may
+// return a part of its argument, so its result's type decides there:
+// `last_use_move_only<decltype(n)>(j)`, the runtime's static assertion
+// `move-only-held` when that type does not own its data (unit test "a held
+// move-only argument whose holder's type decides is move-only-held when it
+// refers"). One that an `in`
+// parameter takes is not copied, and `collect2`, whose receiver type is
+// known, moves `j`.
+// expect-error: move_only_held_error.cpp2(24,17): error: 'j' is not moved at its last use, since 'p', which may refer to it, is used later, on line 25, and its type cannot be copied - use 'p' before this call, or write 'move j'
+job: type = {
+    public id: int = 0;
+    operator=: (out this, i: int) = { id = i; }
+    operator=: (out this, move that) = { id = that.id; }
+}
+scale: type = { weight: (this, j: job) -> int = j.id * 2; }
+show: (j: job) -> int = j.id;
+collect_pointed: (inout v: std::vector<job>) -> int = {
+    j: job = 4;
+    p := j&;
+    v.push_back(j);
+    return p*.id;
+}
+collect: <C> (c: C, inout v: std::vector<job>) -> int = {
+    j: job = 4;
+    n := c.weight(j);
+    v.push_back(j);
+    return n;
+}
+collect_moved: <C> (c: C, inout v: std::vector<job>) -> int = {
+    j: job = 4;
+    n := c.weight(j);
+    v.push_back(move j);
+    return n;
+}
+shown: <C> (c: C) -> int = {
+    j: job = 4;
+    n := c.weight(j);
+    return show(j) + n;
+}
+collect2: (c: scale, inout v: std::vector<job>) -> int = {
+    j: job = 4;
+    n := c.weight(j);
+    v.push_back(j);
+    return n;
+}

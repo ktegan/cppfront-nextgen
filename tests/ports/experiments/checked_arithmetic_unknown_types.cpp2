@@ -1,0 +1,42 @@
+// Experiment checked-arithmetic (docs/EXPERIMENTS.md): the operators lower to
+// the cpp2::checked_* helpers whatever the translator knows of their operands,
+// so integer arithmetic on a Cpp1 call's result, a member of another object,
+// a subscript, a range-for variable and a deduced parameter is checked, and a
+// `double`, a `std::string` and an iterator get the plain operators. A pack
+// expansion's pattern, `1 + xs...`, and a constant in a type, `C<k + 1>`,
+// stay plain operators.
+// flags: -experiment=checked-arithmetic
+#include <climits>
+#include <string>
+#include <vector>
+inline int big() { return INT_MAX; }
+struct box { int v = INT_MAX; };
+twice: (x: _) -> _ = x * 2;
+sum: (forward xs...: _) -> int = (0 + ... + xs);
+spread: (xs...: int) -> int = sum(-xs...) + sum(1 + xs...) + sum(xs * 2 ...);
+k: int == 1;
+C: <N: int> type = { public v: int = N; }
+D: type = { public c: C<k + 1> = (); }
+main: () = {
+    cpp2::arithmetic_safety.set_handler(:(msg: * const char, copy _: std::source_location) = {
+        std::cout << "violation: " << msg << "\n";
+    });
+    _ = big() + 1;
+    _ = -(big() + 1);
+    b: box = ();
+    _ = b.v * 2;
+    b.v += 1;
+    v: std::vector<int> = (INT_MAX);
+    _ = v[0] + 1;
+    v[0]++;
+    for v do (e) { _ = e + INT_MIN; }
+    _ = twice(big());
+    d := 1.5 + big();
+    s: std::string = "a";
+    s += "b";
+    it := v.begin();
+    it++;
+    std::cout << d << " " << s + "c" << " " << (it == v.end()) << " " << twice(2.5) << "\n";
+    e: D = ();
+    std::cout << spread(1, 2) << " " << e.c.v << "\n";
+}

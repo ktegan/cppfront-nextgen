@@ -1,0 +1,20 @@
+// Source: cppfront UFCS, a member that hides a free function, ported. In
+// `S`, the member `show: (this)` hides the namespace function `A::show`.
+// `b.show()` on `b` of unknown type, the result of a Cpp1 function, calls
+// `A::show`, the one namespace function named `show`, as `a.show()` on `a`
+// of the known type `A::t` does through argument-dependent lookup.
+// Upstream's fallback finds the member, so the call does not compile.
+A: namespace = {
+    t: @struct type = { v: int = 4; }
+    show: (x: t) -> int = x.v * 10;
+}
+A::t cpp1_make() { return {}; }
+S: type = {
+    show: (this) -> int = 2;
+    run: (this) -> int = {
+        a := A::t();
+        b := cpp1_make();
+        return a.show() + b.show() + show();
+    }
+}
+main: () = { s: S = (); std::cout << s.run() << "\n"; }

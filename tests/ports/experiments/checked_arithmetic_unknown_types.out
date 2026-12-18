@@ -1,0 +1,11 @@
+violation: integer addition overflow
+violation: integer addition overflow
+violation: integer negation overflow
+violation: integer multiplication overflow
+violation: integer addition overflow
+violation: integer addition overflow
+violation: integer addition overflow
+violation: integer addition overflow
+violation: integer multiplication overflow
+2.14748e+09 abc 1 5
+8 2

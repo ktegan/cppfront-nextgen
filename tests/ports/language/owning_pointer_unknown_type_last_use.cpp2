@@ -1,0 +1,21 @@
+// Source: LANGUAGE.md "Moves and last use": the object of a local of
+// unknown type made by a call, `h := cpp1_make();`, is a part of it, so a
+// string whose view a member call adds to it, `h*.add(s)`, is kept unmoved
+// while `h` is used later when its type, which decides, does not own its
+// data: `last_use_forward<decltype(s), decltype(h)>(s)`, and `take` copies.
+// Upstream moves `s`, and the read of `h*.names[0]` uses freed storage.
+#include <memory>
+struct book;
+std::unique_ptr<book> cpp1_make();
+book: @struct type = {
+    names: std::vector<std::string_view> = ();
+    add: (inout this, s: std::string) = { names.push_back(s); }
+}
+take: (copy s: std::string) -> std::size_t = { t := s; return t.size(); }
+main: () = {
+    s: std::string = "a string long enough to live on the heap s";
+    h := cpp1_make();
+    h*.add(s);
+    std::cout << take(s) << " [" << h*.names[0] << "]\n";
+}
+std::unique_ptr<book> cpp1_make() { return std::make_unique<book>(); }

@@ -1,0 +1,11 @@
+// Prints 3. An interpolation ends at the `)` that matches its `(`, so
+//   it may hold a capture.
+// Upstream: ends it at the first `)$`.
+#include <iostream>
+
+f: () -> int = 3;
+
+main: () = {
+    g := :() -> std::string = "(f()$)$";
+    std::cout << g() << "\n";
+}

@@ -10,6 +10,7 @@ port experiments/try_operator_temporaries
 port language/anonymous_members
 port language/anonymous_members_generated
 port language/base_move_only_assignment
+port language/call_argument_last_use
 port language/constexpr_special_members
 port language/copy_constructor_calls_assignment
 port language/generic_constructor_copy

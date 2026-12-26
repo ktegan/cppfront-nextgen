@@ -1,0 +1,13 @@
+// An outer local is not initialized in a loop, also where each path that
+// initializes it leaves the loop, as in upstream: the check does not follow
+// `break`.
+// expect-error: (9,29): error: local variable n cannot be initialized inside a loop
+f: (limit: int) -> int = {
+    n: int;
+    i := 0;
+    while true next i++ {
+        if i * i >= limit { n = i; break; }
+    }
+    return n;
+}
+main: () = { std::cout << f(7) << "\n"; }

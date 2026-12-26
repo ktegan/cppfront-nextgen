@@ -1,0 +1,59 @@
+// Source: LANGUAGE.md "Holders decided by type": a local made from `s` whose
+// type is a Cpp1 class owns its data by the runtime's default, as `count` and
+// `name`, so the last use of `s` moves. `cpp2::owns_data` decides otherwise: as
+// `std::true_type` it moves (`pinned`, which points at static text), as
+// `std::false_type` it copies (`cursor`, and `shape`, a class with a virtual
+// function, which describes what a `std::unique_ptr` to it owns). A standard
+// view copies too. Each holder is used after the last use.
+#include <iostream>
+#include <memory>
+#include <string>
+#include <string_view>
+struct tracked {
+    std::string text;
+    tracked(std::string t) : text(std::move(t)) {}
+    tracked(const tracked& other) : text(other.text) { std::cout << "copy "; }
+    tracked(tracked&& other) noexcept : text(std::move(other.text)) { std::cout << "move "; }
+};
+struct count { int n; };
+struct name { std::string text; };
+struct pinned { const char* p; };
+struct cursor { const char* p; };
+template <> struct cpp2::owns_data<pinned> : std::true_type {};
+struct shape { const char* p = nullptr; virtual ~shape() = default; };
+template <> struct cpp2::owns_data<cursor> : std::false_type {};
+template <> struct cpp2::owns_data<shape> : std::false_type {};
+inline auto label_of(const tracked& t) -> const char* { return t.text.empty() ? "empty" : "full"; }
+take: (copy t: tracked) = std::cout << t.text.ssize() << "\n";
+main: () = {
+    a: tracked = ("a string long enough to live on the heap a");
+    c: count = (unchecked_narrow<int>(a.text.ssize()),);
+    take(a);
+    std::cout << c.n << "\n";
+
+    b: tracked = ("a string long enough to live on the heap b");
+    n: name = (b.text,);
+    take(b);
+    std::cout << n.text << "\n";
+
+    d: tracked = ("a string long enough to live on the heap d");
+    p: pinned = (label_of(d),);
+    take(d);
+    std::cout << p.p << "\n";
+
+    e: tracked = ("a string long enough to live on the heap e");
+    u: cursor = (e.text.c_str(),);
+    take(e);
+    std::cout << u.p << "\n";
+
+    f: tracked = ("a string long enough to live on the heap f");
+    w: std::unique_ptr<shape> = std::make_unique<shape>();
+    w*.p = f.text.c_str();
+    take(f);
+    std::cout << w*.p << "\n";
+
+    g: tracked = ("a string long enough to live on the heap g");
+    v: std::string_view = g.text;
+    take(g);
+    std::cout << v << "\n";
+}

@@ -1,0 +1,12 @@
+// Prints 6. A capture's generated name is none that the function
+//   expression mentions.
+// Upstream: prints 2. It names the capture `_0`, which hides the program's `_0`.
+#include <iostream>
+
+_0: int = 5;
+
+main: () = {
+    x := 1;
+    f := :() -> int = x$ + _0;
+    std::cout << f() << "\n";
+}

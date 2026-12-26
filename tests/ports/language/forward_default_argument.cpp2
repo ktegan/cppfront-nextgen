@@ -1,0 +1,10 @@
+// A typed `forward` parameter with a default has its declared type
+//   when the argument is omitted.
+// Upstream: emits `auto&& s = "c"`, and Cpp1 deduces nothing from a default
+//   argument.
+#include <iostream>
+#include <string>
+
+show: (forward s: std::string = "c") = { std::cout << s << "\n"; }
+
+main: () = { show(); }

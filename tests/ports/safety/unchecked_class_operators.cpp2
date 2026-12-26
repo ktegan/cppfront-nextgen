@@ -1,0 +1,28 @@
+// A subscript is checked where the container has random access iterators, and
+// a dereference where the operand is a pointer, a standard smart pointer, an
+// iterator, `std::optional` or `std::expected`, as upstream. A class with its own
+// `operator[]` or `operator*` is called as it is, so it decides what an index
+// past its size or an empty value means.
+struct ring {
+    int a[3] = {1, 2, 3};
+    std::size_t size() const { return 3; }
+    int operator[](std::size_t i) const { return a[i % 3]; }
+};
+struct maybe {
+    int const* p = nullptr;
+    int fallback = 7;
+    int const& operator*() const { return p != nullptr ? *p : fallback; }
+    explicit operator bool() const { return p != nullptr; }
+};
+main: () = {
+    r: ring = ();
+    m: maybe = ();
+    i: int = 4;
+    std::cout << r[i] << " " << m* << " ";
+    cpp2::bounds_safety.set_handler(:(_: *const char, copy _: std::source_location) = { throw(1); });
+    cpp2::null_safety.set_handler(:(_: *const char, copy _: std::source_location) = { throw(1); });
+    v: std::vector<int> = (1, 2, 3);
+    o: std::unique_ptr<int> = ();
+    try { std::cout << v[i] << "\n"; } catch (_) { std::cout << "bounds "; }
+    try { std::cout << o* << "\n"; } catch (_) { std::cout << "null\n"; }
+}

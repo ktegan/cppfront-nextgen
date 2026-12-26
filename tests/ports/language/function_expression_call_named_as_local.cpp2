@@ -1,0 +1,12 @@
+// Prints 3. A call in a function expression that is named as a local
+//   of the enclosing function is a member call.
+// Upstream: also emits the call `size(s)`, which names the local that is not
+//   captured.
+#include <iostream>
+#include <string>
+
+main: () = {
+    size := 1;
+    f := :(s: std::string) -> _ = s.size();
+    std::cout << f("ab") + size << "\n";
+}

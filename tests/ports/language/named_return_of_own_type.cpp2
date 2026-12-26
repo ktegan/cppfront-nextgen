@@ -1,0 +1,14 @@
+// Prints 2. A result type that holds the enclosing type is defined after it.
+// Upstream: defines it in the type, which is still incomplete there.
+#include <iostream>
+
+X: @struct type = {
+    n: int = 1;
+    split: (this) -> (a: X, b: X) = { a = X(); b = X(); }
+}
+
+main: () = {
+    x: X = ();
+    r := x.split();
+    std::cout << (r.a.n + r.b.n) << "\n";
+}

@@ -1,0 +1,12 @@
+// The `decltype` of a local that is initialized later is its declared
+//   type.
+// Upstream: emits `decltype(x.value())`, which is `int&`.
+#include <iostream>
+
+main: () = {
+    x: int;
+    x = 1;
+    y: decltype(x) = 5;
+    y += x;
+    std::cout << y << "\n";
+}

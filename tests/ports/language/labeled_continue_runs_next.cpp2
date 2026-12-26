@@ -1,0 +1,12 @@
+// Prints 3. A labeled `continue` runs the `next` clause of its loop.
+// Upstream: prints 0. It jumps past the `next` clause.
+#include <iostream>
+#include <vector>
+main: () = {
+    v: std::vector<int> = (1, 2, 3);
+    i: int = 0;
+    outer: for v next i++ do (_) {
+        while true { continue outer; }
+    }
+    std::cout << i << "\n";
+}

@@ -1,0 +1,20 @@
+// A UFCS call `n.f()` in a member function finds what `f(n)` does there: the
+// member `f` of the enclosing type hides a free function `f`, as in upstream.
+// `n.N::f()` names the free function.
+N: namespace = { describe: (n: int) = { std::cout << "free (n)$ "; } }
+describe: (n: int) = { std::cout << "global (n)$ "; }
+box: type = {
+    describe: (this, n: int) = { std::cout << "member (n)$ "; }
+    run: (this) = {
+        n := 5;
+        n.describe();
+        n.N::describe();
+    }
+}
+main: () = {
+    b: box = ();
+    b.run();
+    n := 6;
+    n.describe();
+    std::cout << "\n";
+}

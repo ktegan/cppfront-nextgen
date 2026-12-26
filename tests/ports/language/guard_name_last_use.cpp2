@@ -1,0 +1,22 @@
+// The last use of a local whose name begins with `guard` does not move it,
+// as in upstream, so the object lives until its scope ends; the last use of a
+// local of any other name moves it into the call, which ends its life.
+lease: type = {
+    name: std::string;
+    operator=: (out this, n: std::string) = { name = n; }
+    operator=: (move this) = { std::cout << "-(name)$ "; }
+}
+note: (copy held: std::shared_ptr<lease>) = { _ = held; }
+main: () = {
+    {
+        guard_lease := std::make_shared<lease>("guard");
+        note(guard_lease);
+        std::cout << "work ";
+    }
+    {
+        lease_guard := std::make_shared<lease>("other");
+        note(lease_guard);
+        std::cout << "work ";
+    }
+    std::cout << "\n";
+}

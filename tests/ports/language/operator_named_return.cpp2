@@ -1,0 +1,12 @@
+// Gives the type of an operator's named return a valid name.
+// Upstream: declares the alias `operator[]_ret`.
+#include <iostream>
+
+squares: type = {
+    operator[]: (this, i: int) -> (r: int) = { r = i * i; }
+}
+
+main: () = {
+    s: squares = ();
+    std::cout << s[3] << "\n";
+}

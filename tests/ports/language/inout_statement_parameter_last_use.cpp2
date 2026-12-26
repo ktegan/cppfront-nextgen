@@ -1,0 +1,8 @@
+// Prints 2. The initializer of an `inout` statement parameter is never
+//   moved.
+// Upstream: writes `auto& y{cpp2::move(x)}`.
+#include <iostream>
+main: () = {
+    x: int = 1;
+    (inout y := x) { y = 2; std::cout << y << "\n"; }
+}

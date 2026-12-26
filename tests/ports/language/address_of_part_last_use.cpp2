@@ -1,0 +1,10 @@
+// Prints 1. No mention in the operand of a postfix `&` is moved, since
+//   the pointer may refer into it.
+// Upstream: moves `t` in the call, whose result then has no address.
+#include <iostream>
+#include <tuple>
+main: () = {
+    t: std::tuple<int, int> = (1, 2);
+    p := std::get<0>(t)&;
+    std::cout << p* << "\n";
+}

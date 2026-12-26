@@ -1,0 +1,16 @@
+// Prints 3. An assignment takes the captures of its postconditions
+//   before it assigns the members.
+// Upstream: takes `count$` after `count` was assigned.
+#include <iostream>
+S: type = {
+    public count: int = 1;
+    operator=: (out this) = { }
+    operator=: (inout this, x: int)
+        post(count == count$ + x)
+    = { count = count + x; }
+}
+main: () = {
+    s: S = ();
+    s = 2;
+    std::cout << s.count << "\n";
+}

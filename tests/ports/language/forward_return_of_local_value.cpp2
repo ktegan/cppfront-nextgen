@@ -1,0 +1,12 @@
+// Prints 3. With `-> forward _`, a returned local is returned by value.
+// Upstream: rejects every returned local.
+#include <iostream>
+
+f: () -> forward _ = {
+    i: int = 3;
+    return i;
+}
+
+main: () = {
+    std::cout << f() << "\n";
+}

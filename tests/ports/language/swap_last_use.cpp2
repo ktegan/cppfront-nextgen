@@ -1,0 +1,10 @@
+// Swaps. An argument that a Cpp1 function takes by non-const lvalue
+//   reference is not moved at its last use.
+// Upstream: moves both, which `std::swap` does not take.
+#include <iostream>
+#include <utility>
+main: () = {
+    a: int = 1;
+    b: int = 2;
+    std::swap(a, b);
+}

@@ -1,0 +1,11 @@
+// A range binds tighter than arithmetic, as a postfix operator does, so
+// `n - 2 ..< n` is `n - (2 ..< n)` and a bound that is a sum or difference is
+// written in parentheses, while a second bound may be a call or a member.
+main: () = {
+    n: int = 5;
+    v: std::vector<int> = (1, 2, 3);
+    for (n - 2) ..< n do (i) { std::cout << i << " "; }
+    for (n - 2) ..= (n + 1) do (i) { std::cout << i << " "; }
+    for 0 ..< v.ssize() do (i) { std::cout << v[i] << " "; }
+    std::cout << "\n";
+}

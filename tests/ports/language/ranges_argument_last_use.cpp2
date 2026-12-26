@@ -1,0 +1,10 @@
+// Prints 3. An argument of a `std::ranges` algorithm is not moved, since
+//   the result refers into the range.
+// Upstream: moves `v` into the call, which then returns `std::ranges::dangling`.
+#include <algorithm>
+#include <iostream>
+#include <vector>
+main: () = {
+    v: std::vector<int> = (1, 3, 2);
+    std::cout << std::ranges::max_element(v)* << "\n";
+}

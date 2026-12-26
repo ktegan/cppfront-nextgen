@@ -1,0 +1,13 @@
+// Prints the text. A mention of the `in` statement parameter `x` is a
+//   use of `s`, which it refers to, so `keep(s)` copies.
+// Upstream: prints an empty line. It moves `s` while `x` still refers to it.
+#include <iostream>
+#include <string>
+keep: (copy s: std::string) = { }
+main: () = {
+    s: std::string = "a string that is on the heap";
+    (x := s) {
+        keep(s);
+        std::cout << x << "\n";
+    }
+}

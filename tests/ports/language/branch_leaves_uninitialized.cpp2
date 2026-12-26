@@ -1,0 +1,10 @@
+// Prints 1. A branch that returns does not join the others, so it need
+//   not initialize `x`.
+// Upstream: requires both branches to initialize it.
+#include <iostream>
+f: (c: bool) -> int = {
+    x: int;
+    if c { x = 1; } else { return 0; }
+    return x;
+}
+main: () = { std::cout << f(true) << "\n"; }

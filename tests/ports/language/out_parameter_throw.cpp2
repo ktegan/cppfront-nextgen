@@ -1,0 +1,10 @@
+// Prints `caught`. A path that ends in `throw` needs nothing
+//   initialized.
+// Upstream: reports the `out` parameter as uninitialized.
+#include <iostream>
+f: (out x: int) = { throw(1); }
+main: () = {
+    a: int = 5;
+    try { f(out a); }
+    catch (_) { std::cout << "caught\n"; }
+}

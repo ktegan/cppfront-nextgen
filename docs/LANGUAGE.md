@@ -817,7 +817,8 @@ changes to these rules in [EXPERIMENTS.md](EXPERIMENTS.md).
 - **Function types.** A function pointer parameter takes its passing style
   as any type does (`in` and `copy` pass it by value), a function type may
   return a function pointer, and named returns in a function type are
-  rejected (`function-type-named-returns`). A function type's `-> R` is
+  rejected (`function-type-named-returns`). The type of a function type's
+  pack names a pack, `(xs...: Ts) -> int` (`function-type-parameter`). A function type's `-> R` is
   required, even for `void`: `*(x: int)`, `*(x: int) throws` and
   `std::function<() throws>` are `function-type-return`. A
   function type may declare `throws`, `*(x: int) throws -> int`, which, as
@@ -1957,8 +1958,8 @@ changes to these rules in [EXPERIMENTS.md](EXPERIMENTS.md).
   `N::W()` constructs, also in parentheses, or for `x` without a declared
   type, as `p := o`, a range-for parameter or an element `a[0]`, its type
   where TYPE_INFORMATION.md knows it), through a
-  using-declaration in a lambda around the call:
-  `[&]() -> decltype(auto) { using ::size2; return CPP2_UFCS(size2)(v)(); }()`,
+  using-declaration in a lambda that returns the function object called:
+  `[&]() { using ::size2; return CPP2_UFCS(size2); }()(v)()`,
   which names `f` of the namespace where lookup finds it, so with the
   functions a using-declaration there names.
   `x..f()` is always the member call. A `..` with a space on either side on
@@ -2443,11 +2444,11 @@ leaves open.
   `cpp2::impl::owner<decltype(h)>` holds, and, with holders through others,
   `cpp2::impl::any_owner<...>` holds when one of them owns. Past 8 sets of
   holders for one name, or 8 paths to one mention, they hold it surely. `owner` is false for a reference, a pointer other than a
-  function pointer, an iterator, a standard view, a function object (a
+  function pointer, an iterator or a class with a unary `*` and a `++`, a standard view, a function object (a
   closure may capture addresses), `std::any`, `std::function` and
   `std::weak_ptr`; a smart pointer to a class with a virtual function,
   which may point to an object that refers to more, owns as an unknown
-  class does; standard
+  class does, unless `cpp2::owns_data` describes it; standard
   containers, `std::optional`, `std::variant`, `std::tuple`, `std::pair`
   and smart pointers own as their arguments do; a type of this program, and
   the result struct of named return values, own as the types the translator
@@ -3090,8 +3091,8 @@ leaves open.
   `std::uniform_int_distribution<int>`; the first argument of
   `std::exchange`; either of `std::swap`; any of `std::tie`,
   `std::make_format_args` or `std::make_wformat_args`; the string of
-  `std::getline`; that of `std::ref` or `std::cref`, whose rvalue overloads
-  are deleted, or of a `std::atomic_ref` constructor,
+  `std::getline`; that of `std::ref`, `std::cref` or `std::as_const`, whose
+  rvalue overloads are deleted, of `std::span(v)`, or of a `std::atomic_ref` constructor,
   `std::atomic_ref<int>(n)`, `:std::atomic_ref<int> = n` or
   `r: std::atomic_ref<int> = (n);`; the argument of a member `swap`; and the
   expected value of a member `compare_exchange_strong` or
@@ -3120,7 +3121,10 @@ leaves open.
   call's unqualified name may name a function of Cpp1 code: through a
   using-declaration of a name not declared here (`using std::max;`), a
   using-directive of a namespace not declared here (`using std::_;`), or,
-  in a member function, a base neither declared here nor dependent. When ordinary
+  in a member function, a base neither declared here nor dependent. Nor is it
+  an error where a candidate returns a reference and the call's result is
+  used, `c.at(0) = 5`, since the value may be read through it
+  (`reference_result_last_use` port). When ordinary
   lookup finds only namespace functions, or none, argument-dependent lookup
   adds the functions of that name of the namespace of each argument's type,
   also those a using-declaration there names:

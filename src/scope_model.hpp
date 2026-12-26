@@ -183,6 +183,13 @@ public:
     // specialize it with other members.
     [[nodiscard]] auto cpp1_specialized(const entry& found, const type_id& written,
                                         const cpp1_model& cpp1) const -> bool;
+    // The ordinal in `scope` of the item that `point` is in; `none` outside it.
+    [[nodiscard]] auto ordinal_in(std::size_t scope, scope_point point) const -> std::size_t {
+        while (point.valid() && point.scope != scope) {
+            point = {scopes_[point.scope].parent, scopes_[point.scope].anchor};
+        }
+        return point.ordinal;
+    }
     // The type whose members are visible at `point` through `this`.
     [[nodiscard]] auto enclosing_type(scope_point point) const -> const entry*;
     // The innermost namespace scope that holds `scope`, or `scope` itself.

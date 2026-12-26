@@ -641,7 +641,7 @@ Upstream issue numbers (`#1436`) refer to the cppfront issue tracker.
   namespace of `x`'s type that argument-dependent lookup would find, and
   `x` (also `o$`, `p*`, a construction `T()`, also in parentheses, a
   deduced local or an element `a[i]`) may lack a member `f`, the fallback calls
-  that function through a using-declaration in a lambda around the call.
+  that function through a using-declaration in a lambda that returns it.
   For `x` of unknown type, as the result of a Cpp1 function, the fallback
   calls the namespace function `f` when exactly one named namespace
   declares one. Upstream's fallback finds the member, so the call does not
@@ -885,7 +885,9 @@ Cpp1 that the Cpp1 compiler rejects, and the item says so.
   discriminator first, which leaks the alternative.
 - A `@union`'s `set_x(args...)` assigns an active alternative
   `T(args...)`, initialized with parentheses as `std::construct_at` initializes
-  an inactive one (`union_set_arguments` port). Upstream assigns `T{args...}`,
+  an inactive one (`union_set_arguments` port), which is made before the
+  alternative it replaces is destroyed, as an argument may refer to that one
+  (`union_set_from_other_alternative` port). Upstream assigns `T{args...}`,
   so `set_name(3u, 'x')` is `"xxx"` only when the union holds no name, and a
   narrowing error otherwise.
 - A `@union`'s copy or move assignment from a union that holds no
@@ -1468,7 +1470,8 @@ these differences.
   of a type of this file (`T(x)`, `v: T = x`, `v = x`), or to an operator
   function of this file (`a(x)`, `a[i]`, `a << x`, `-a`, `a*`), and a `move this`
   receiver passed to its `inout this` member `f()`, since the moved argument does not bind
-  and the value the call leaves would be discarded. Upstream
+  and the value the call leaves would be discarded, unless it may be read
+  through a reference that the call returns. Upstream
   reports this only for a UFCS call, as a static assertion in the Cpp1
   compile, and otherwise leaves a Cpp1 binding error. In a destructor such
   a last use of `this` or a member is not moved, since the call is made

@@ -138,6 +138,24 @@ auto spells_own_type(const ir_declaration& type, const type_id& value) -> bool {
     return true;
 }
 
+// Whether `declaration` inherits the constructors of a base, as
+// `using B::operator=;` or `using B::B;`, and so declares no `B`.
+auto inherits_constructors(const ir_declaration& declaration) -> bool {
+    if (declaration.kind != declaration_kind::using_declaration ||
+        declaration.scope != declaration_scope::type_scope) {
+        return false;
+    }
+    auto name = std::string_view{declaration.using_name};
+    if (name.ends_with("::operator=")) return true;
+    const auto last = name.rfind("::");
+    if (last == std::string_view::npos) return false;
+    const auto constructor = name.substr(last + 2);
+    name = name.substr(0, last);
+    if (name.ends_with('>')) name = name.substr(0, name.find('<'));
+    const auto previous = name.rfind("::");
+    return name.substr(previous == std::string_view::npos ? 0 : previous + 2) == constructor;
+}
+
 auto find_type_declaration(const ir_program& program, const ir_declaration& type_scope,
                            const ir_declaration* parent, const type_id& type, int depth = 0,
                            bool keep_alias = false) -> const ir_declaration*;
@@ -1795,21 +1813,27 @@ auto apply_union(ir_program& program, ir_declaration& declaration,
         const auto& [name, type, dependent, type_operator] = alternative;
         const auto value = std::to_string(index);
         const auto member = code_name(name);
+        // `storage` points to the storage, where `construct_at` places a value;
+        // `object` and `constant` to the alternative's object that it holds.
         const auto storage = "reinterpret_cast<*" + grouped(alternative) + ">(_storage&)";
+        const auto object = "std::launder(" + storage + ")";
+        const auto constant = "std::launder(reinterpret_cast<* const " + grouped(alternative) + ">(_storage&))";
+        // Setting another alternative than the one held makes the new value
+        // before it ends the old one, which the arguments may refer into.
+        const auto set = [&](const std::string& parameter, const std::string& arguments,
+                             const std::string& assigned) {
+            return "set_" + name + ": (inout this, " + parameter + ") = {\nif is_" + name + "() { " + object +
+                "* = " + assigned + "; }\nelse if _discriminator == -1 { std::construct_at(" + storage + ", " +
+                arguments + "); }\nelse { _new := " + identity_type(alternative) + "(" + arguments +
+                "); _destroy(); std::construct_at(" + storage + ", move _new); }\n_discriminator = " + value +
+                ";\n}\n";
+        };
         text += "is_" + name + ": (this) -> bool = _discriminator == " + value + ";\n" +
-            member + ": (this) -> forward " + type + " pre(is_" + name + "()) = "
-            "reinterpret_cast<* const " + grouped(alternative) + ">(_storage&)*;\n" +
-            member + ": (inout this) -> forward " + type + " pre(is_" + name + "()) = " +
-            storage + "*;\n" +
-            "set_" + name + ": (inout this, _value: " + type + ") = { if !is_" + name +
-            "() { _destroy(); std::construct_at(" + storage + ", _value); } else { " + storage +
-            "* = _value; } _discriminator = " + value + "; }\n" +
-            "set_" + name + ": (inout this, forward _args...: _) = { if !is_" + name +
-            "() { _destroy(); std::construct_at(" + storage + ", forward _args...); } else { " +
-            storage + "* = " + identity_type(alternative) +
-            "(forward _args...); } _discriminator = " + value +
-            "; }\n";
-        destroy += "if _discriminator == " + value + " { std::destroy_at(" + storage + "); }\n";
+            member + ": (this) -> forward " + type + " pre(is_" + name + "()) = " + constant + "*;\n" +
+            member + ": (inout this) -> forward " + type + " pre(is_" + name + "()) = " + object + "*;\n" +
+            set("_value: " + type, "_value", "_value") +
+            set("forward _args...: _", "forward _args...", identity_type(alternative) + "(forward _args...)");
+        destroy += "if _discriminator == " + value + " { std::destroy_at(" + object + "); }\n";
         value_set += "if that.is_" + name + "() { set_" + name + "(that." + member + "()); }\n";
         take += "if source.is_" + name + "() { set_" + name + "(move source." + member + "()); }\n";
     }
@@ -2144,20 +2168,7 @@ auto apply_member_initialization(const ir_program& program, const alias_names& a
     }
     // A constructor inherited by `using B::operator=;` or `using B::B;` sets
     // only the bases, so each data member needs a default initializer.
-    const auto inherits = std::find_if(type.members.begin(), type.members.end(),
-        [](const ir_declaration& member) {
-            if (member.scope != declaration_scope::type_scope) return false;
-            auto name = std::string_view{member.using_name};
-            if (name.ends_with("::operator=")) return true;
-            const auto last = name.rfind("::");
-            if (last == std::string_view::npos) return false;
-            const auto constructor = name.substr(last + 2);
-            name = name.substr(0, last);
-            if (name.ends_with('>')) name = name.substr(0, name.find('<'));
-            const auto previous = name.rfind("::");
-            return name.substr(previous == std::string_view::npos ? 0 : previous + 2) ==
-                constructor;
-        });
+    const auto inherits = std::ranges::find_if(type.members, inherits_constructors);
     if (inherits != type.members.end()) {
         for (const auto* object : objects) {
             if (is_base_member(*object) || !object->body.empty() || object->is_generated ||
@@ -3890,7 +3901,7 @@ auto find_type_declaration(const ir_program& program, const ir_declaration& type
     };
     const auto declares = [](const ir_declaration& candidate, std::string_view name) {
         return candidate.kind == declaration_kind::using_declaration
-            ? candidate.using_name.ends_with("::" + std::string{name})
+            ? candidate.using_name.ends_with("::" + std::string{name}) && !inherits_constructors(candidate)
             : candidate.name == name;
     };
     // `name` as declared in the members of the namespace `prefix` (or of a
@@ -3990,7 +4001,7 @@ auto find_type_declaration(const ir_program& program, const ir_declaration& type
             value_parent,
             parse_type(value.kind == declaration_kind::using_declaration ? value.using_name
                                                                          : value.alias),
-            depth + 1);
+            depth + 1, keep_alias && value.kind == declaration_kind::using_declaration);
     };
     const auto through_using = [&](scope value) {
         if (value.size() != 1) return value;

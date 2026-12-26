@@ -238,6 +238,8 @@ struct function_flow_data final {
     std::vector<std::pair<const scope_entry*, source_span>> postcondition_reads;
     // A constructor's leading member statements `m = x;`, which initialize `m`.
     std::set<statement_id> member_initializations;
+    // Its result is a reference, `-> forward T`.
+    bool forwards = false;
 };
 
 using flow_context = flow::walk_context<flow_facts, function_flow_data>;
@@ -286,7 +288,11 @@ public:
                   path& state, const flow_context& context, int loop_depth, flow::text_kind kind,
                   scope_point point) -> void {
         auto uses = uses_of_locals(text, state.facts, context, point,
-                                   kind == flow::text_kind::initializer, loop_depth,
+                                   kind == flow::text_kind::initializer &&
+                                       !initializes_reference(statement) &&
+                                       !(statement.kind == statement_kind::return_statement &&
+                                         returns_reference(state.facts, returned_name(text, point), context)),
+                                   loop_depth,
                                    context.function != nullptr &&
                                        context.function->member_initializations.contains(
                                            statement.id));
@@ -414,7 +420,8 @@ public:
     }
 
     // The postconditions read the locals they name, `return name;` consumes
-    // `returned_name`, and each linear value must have been consumed. The
+    // `returned_name`, unless it returns a reference to the caller's object,
+    // and each linear value must have been consumed. The
     // defers see the name intact, since such a return copies a name a defer
     // mentions.
     auto left(facts& facts, source_span at, bool end, const scope_entry* returned_name,
@@ -429,12 +436,53 @@ public:
         }
         flow::definite_init::left(facts.init, at, end, *context.diagnostics);
         if (const auto* found = facts.moves.find(returned_name);
-            found != nullptr && found->tracks_moves) {
+            found != nullptr && found->tracks_moves && !returns_reference(facts, returned_name, context)) {
             auto& local = facts.moves.edit(returned_name);
             local.moved = move_state::moved;
             local.moved_at = at;
         }
         report_unconsumed(facts.moves, context, 0);
+    }
+
+    // Whether returning `name` returns a reference to the caller's object, an
+    // `inout` or `out` parameter.
+    [[nodiscard]] static auto returns_reference(const facts& facts, const scope_entry* name,
+                                                const flow_context& context) -> bool {
+        const auto* found = facts.moves.find(name);
+        return found != nullptr && found->borrowed && context.function != nullptr &&
+            context.function->forwards;
+    }
+
+    // Whether `value` declares a local of a reference type, `r: cpp1_ref<T> = x`.
+    [[nodiscard]] auto declares_reference(const statement& value) const -> bool {
+        const auto* form = std::get_if<statement::declaration_form>(&value.form);
+        return form != nullptr && form->declaration &&
+            is_reference_type(form->declaration->type, scopes_, scopes_.at(value));
+    }
+
+    // Whether the local that `value` declares refers to its initializer: one
+    // of a reference type, or of another type than the initializer's, whose
+    // constructors all take it `in` or `inout`.
+    [[nodiscard]] auto initializes_reference(const statement& value) const -> bool {
+        if (declares_reference(value)) return true;
+        const auto* form = std::get_if<statement::declaration_form>(&value.form);
+        if (form == nullptr || !form->declaration || form->declaration->type.is_wildcard()) return false;
+        const auto& types = callees_.types();
+        const auto at = scopes_.at(value);
+        const auto constructed = known_type{form->declaration->type, at};
+        const auto* entry = returned_name(form->declaration->initializer, at);
+        const auto type = entry != nullptr ? types.type_of(*entry) : std::nullopt;
+        if (!type || types.declared_type(*type) == types.declared_type(constructed)) return false;
+        auto candidates = types.constructors(constructed, 1);
+        std::erase_if(candidates.functions, [](const ir_declaration* function) {
+            using enum ir_declaration::special_member_kind;
+            return function->special_member == copy_constructor ||
+                function->special_member == move_constructor;
+        });
+        return !candidates.functions.empty() &&
+            candidates.all_bind(1, [](const parameter& found) {
+                return found.passing == passing_style::in || found.passing == passing_style::inout;
+            });
     }
 
     auto stops(const parsed_expression& text, scope_point point) const -> bool {
@@ -554,7 +602,10 @@ public:
         const auto at = token_span(text, 0, declaration.span);
         if (follows_moves() && !throws) {
             const auto groups = flow::evaluation_groups(
-                text, uses_of_locals(text, state.facts, context, point, true), try_operator_);
+                text,
+                uses_of_locals(text, state.facts, context, point,
+                               !returns_reference(state.facts, returned_name(text, point), context)),
+                try_operator_);
             for (auto index = std::size_t{0}; index < groups.size(); ++index) {
                 analyze_moves(text, at, groups[index], state.facts, context);
                 if (index + 1 < groups.size()) walk.exit_early(state, at, context);
@@ -660,7 +711,8 @@ private:
             referent == let_else_referent::constant) {
             return;
         }
-        if (!local.named_return && referent == let_else_referent::owned) {
+        if (!local.named_return && referent == let_else_referent::owned &&
+            (entry.declaring_statement == nullptr || !declares_reference(*entry.declaring_statement))) {
             local.linear_type = linear_type_of(entry);
         }
         local.borrowed = passing == passing_style::inout || passing == passing_style::out;
@@ -739,10 +791,13 @@ private:
                    !is_list_group(text.tree().tokens, *value)) {
                 value = &value->children.front();
             }
-            if (member_initialization) return value;
             const auto& target = whole->children.front();
-            if (!is_single_name(target)) return nullptr;
-            const auto* entry = callees_.types().name_at(text.tree(), target.first, point);
+            const auto* entry = is_single_name(target)
+                ? callees_.types().name_at(text.tree(), target.first, point) : nullptr;
+            if (member_initialization) {
+                return entry != nullptr && is_reference_type(entry->type, scopes_, entry->point())
+                    ? nullptr : value;
+            }
             return entry != nullptr && facts.init.contains(entry) &&
                     facts.init.at(entry).initialization == flow::initialization_state::uninitialized
                 ? value : nullptr;
@@ -1672,7 +1727,7 @@ auto analyze_safety(const ir_program& program, const scope_model& scopes,
         }
         else if (forwards && expression_body && !discards &&
                  returns_into_function(declaration.body, declaration, program, scopes, {},
-                                       reference, {{}, &types})) {
+                                       reference, {{}, {}, &types})) {
             if (reference) {
                 diagnostics.push_back({"forward-return-reference", diagnostic_severity::error,
                     token_span(declaration.body, 0, declaration.span),
@@ -1683,7 +1738,7 @@ auto analyze_safety(const ir_program& program, const scope_model& scopes,
             }
         }
         if (const auto message = expression_body && !discards
-                ? owned_return_message(declaration.body, declaration, scopes, {}, {{}, &types})
+                ? owned_return_message(declaration.body, declaration, scopes, {}, {{}, {}, &types})
                 : std::string_view{};
             !message.empty()) {
             diagnostics.push_back({"owned-address-return", diagnostic_severity::error,
@@ -1695,7 +1750,7 @@ auto analyze_safety(const ir_program& program, const scope_model& scopes,
             if (whole != nullptr &&
                 captures_into_function(body.tree(), *whole, declaration,
                                        program.function_expressions, scopes, {},
-                                       {{}, &types})) {
+                                       {{}, {}, &types})) {
                 diagnostics.push_back({"dangling-capture", diagnostic_severity::error,
                     token_span(declaration.body, 0, declaration.span),
                     std::string{dangling_capture_message}});
@@ -1706,7 +1761,7 @@ auto analyze_safety(const ir_program& program, const scope_model& scopes,
             return;
         }
         if (!expression_body) {
-            auto referents = parameter_referents{{}, &types};
+            auto referents = parameter_referents{{}, {}, &types};
             add_parameter_referents(declaration.function_statements->statements, scopes,
                                     referents);
             if (forwards) {
@@ -1752,6 +1807,7 @@ auto analyze_safety(const ir_program& program, const scope_model& scopes,
         for (const auto& initializer : declaration.member_initializers) {
             if (initializer.source) data.member_initializations.insert(*initializer.source);
         }
+        data.forwards = reference;
         context.function = &data;
         if (expression_body) analyses.analyze_expression_body(walk, declaration, state, context);
         else {

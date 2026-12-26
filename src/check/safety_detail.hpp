@@ -112,6 +112,16 @@ public:
                           : candidates.all_bind(argument, inout));
     }
 
+    // Whether one of `candidates` returns a reference, through which the
+    // value that the call leaves in an argument may be read.
+    [[nodiscard]] static auto returns_reference(const call_candidates& candidates) -> bool {
+        return std::ranges::any_of(candidates.functions, [](const ir_declaration* function) {
+            return function->deduction == return_deduction::by_forwarding ||
+                function->deduction == return_deduction::by_forwarding_ref ||
+                function->deduction == return_deduction::by_forwarding_typed;
+        });
+    }
+
     // Whether every candidate of the call that `value` is a whole argument
     // of, and at least one, takes it `move`, which binds only an rvalue, and
     // no unseen function may be called. The callee `f` of `f()` passes the
@@ -154,11 +164,21 @@ struct parameter_referent final {
     const parsed_expression* text = nullptr;
     scope_point at;
 };
+// A value that a local holds, with the point its names are looked up at.
+struct initial_value final {
+    const expression_text* text = nullptr;
+    const expression* value = nullptr;
+    scope_point at;
+};
+
 // The referents of a function's statement, range and catch parameters, and
 // the types known in the program, by which a dereference `o*` of an object
 // that owns its pointee refers into the object (`points_into_function`).
 struct parameter_referents final {
     std::map<const parameter*, parameter_referent> parameters;
+    // The values a statement of the block that declares a local assigns to
+    // it, in order.
+    std::map<const scope_model::entry*, std::vector<initial_value>> assigned;
     const known_types* types = nullptr;
 };
 

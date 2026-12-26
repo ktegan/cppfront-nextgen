@@ -212,6 +212,8 @@ lcopy.cpp2:4:5: error: a @linear type cannot be copied: operator= must take 'mov
   another object, a let-else name, a condition binding or a reference, is
   followed to that object, so `c := r as T else` for an
   `r: cpp1_ref<const V> = v` into an `in` parameter `v` views it.
+  Returning a value from a `-> forward` function, or initializing a reference
+  member or local with it, does not consume it.
 - Consumption is a whole argument for a `copy`, `move` or `forward`
   parameter of a function of this translation unit (including `this` of a
   UFCS call) whose name no Cpp1 line or directive holds, a whole initializer or capture, `return x;` or `move x`.

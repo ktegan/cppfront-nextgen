@@ -2695,16 +2695,18 @@ private:
                 macro += use->kind == last_use_kind::forward ? "_FORWARD" : "_MOVE";
             }
         }
-        auto call = macro + "(" + name + ")(" + object + ")(" + call_arguments(node, true) + ")";
+        auto function = macro + "(" + name + ")";
         // The fallback finds a namespace's function that a member hides
-        // through a using-declaration in a block around the call.
+        // through a using-declaration in a lambda that returns the function;
+        // the operands are outside it, so that their temporaries live to the
+        // end of the full expression.
         if (hidden) {
             const auto hidden = hidden_function_name(*decided->hidden, *options_.scopes);
             const auto nonlocal = options_.nonlocal || requirements_ > 0;
-            return std::string{nonlocal ? "[]" : "[&]"} + "() -> decltype(auto) { using " +
-                hidden + "; return " + call + "; }()";
+            function = std::string{nonlocal ? "[]" : "[&]"} + "() { using " + hidden + "; return " +
+                function + "; }()";
         }
-        return call;
+        return function + "(" + object + ")(" + call_arguments(node, true) + ")";
     }
 
     // The rendered arguments of call `node`, with the line breaks before the

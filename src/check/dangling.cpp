@@ -3,6 +3,8 @@
 
 #include "safety_detail.hpp"
 
+#include <ranges>
+
 namespace cppfront_nextgen::safety_detail {
 
 namespace {
@@ -42,8 +44,29 @@ auto returned_name(const parsed_expression& text) -> std::string_view {
 
 auto add_parameter_referents(const statement_list& statements, const scope_model& scopes,
                              parameter_referents& referents) -> void {
+    auto declared = std::set<const statement*>{};
     for (const auto& statement_ptr : statements) {
         const auto& statement = *statement_ptr;
+        declared.insert(&statement);
+        if (const auto* form = std::get_if<statement::expression_form>(&statement.form);
+            form != nullptr && statement.kind == statement_kind::expression) {
+            const auto& tree = form->text.tree();
+            const auto* whole = whole_expression(tree);
+            if (whole != nullptr && whole->kind == expression_kind::assignment &&
+                tree.tokens[whole->op].text == "=" && is_single_name(whole->children.front())) {
+                const auto name = tree.tokens[whole->children.front().first].text;
+                const auto at = scopes.at(statement);
+                const auto* entry = scopes.lookup(name, at);
+                // `p = p + 1` leaves `p` in the object it points into.
+                const auto& value = whole->children.back();
+                const auto kept = std::ranges::any_of(
+                    tree.tokens.begin() + value.first, tree.tokens.begin() + value.last,
+                    [&](const auto& token) { return token.text == name; });
+                if (entry != nullptr && !kept && declared.contains(entry->declaring_statement)) {
+                    referents.assigned[entry].push_back({&tree, &value, at});
+                }
+            }
+        }
         if (const auto* block = std::get_if<statement::block_form>(&statement.form)) {
             for (const auto& parameter : block->parameters) {
                 const auto at = scopes.at(parameter);
@@ -204,22 +227,31 @@ auto owns_pointee(const expression_text& tree, const expression& value,
          core.components[1].identifier == "unique_ptr");
 }
 
-// The initializer of the local or statement parameter `found`, with the point
-// it is looked up at; null for another name or one that is an object of its
-// own (`parameter_referent`).
+// The initializer of the local or statement parameter `found`, or the value
+// last assigned to it before `at` in the block that declares it; null for
+// another name or one that is an object of its own (`parameter_referent`).
 auto local_initializer(const scope_model::entry& found, const scope_model& scopes,
-                       const parameter_referents& referents)
-    -> std::pair<const parsed_expression*, scope_point> {
+                       const parameter_referents& referents, scope_point at) -> initial_value {
+    const auto initial = [](const parsed_expression& text, scope_point point) -> initial_value {
+        return {&text.tree(), whole_expression(text.tree()), point};
+    };
     if (found.kind != scope_model::entry_kind::object || found.is_static_or_alias) return {};
     if (const auto referent = referents.parameters.find(found.declared_parameter);
         referent != referents.parameters.end()) {
-        return {referent->second.text, referent->second.at};
+        if (referent->second.text == nullptr) return {};
+        return initial(*referent->second.text, referent->second.at);
+    }
+    if (const auto values = referents.assigned.find(&found); values != referents.assigned.end()) {
+        const auto ordinal = scopes.ordinal_in(found.scope, at);
+        for (const auto& value : std::views::reverse(values->second)) {
+            if (value.at.ordinal < ordinal) return value;
+        }
     }
     const auto* form = found.declared_parameter != nullptr ||
             found.declaring_statement == nullptr ? nullptr
         : std::get_if<statement::declaration_form>(&found.declaring_statement->form);
     if (form == nullptr || !form->declaration || form->declaration->initializer.empty()) return {};
-    return {&form->declaration->initializer, scopes.at(*found.declaring_statement)};
+    return initial(form->declaration->initializer, scopes.at(*found.declaring_statement));
 }
 
 // The standard algorithms that return an iterator into the range they are
@@ -352,9 +384,8 @@ auto points_into_function(const expression_text& tree, const expression& pointer
         found->is_static_or_alias || !followed.insert(found).second) {
         return false;
     }
-    const auto [initializer, point] = local_initializer(*found, scopes, referents);
-    const auto* whole = initializer == nullptr ? nullptr : whole_expression(initializer->tree());
-    return whole != nullptr && points_into_function(initializer->tree(), *whole, function,
+    const auto [text, whole, point] = local_initializer(*found, scopes, referents, at);
+    return whole != nullptr && points_into_function(*text, *whole, function,
                                                     scopes, point, reference, referents,
                                                     followed, iterators);
 }
@@ -803,9 +834,8 @@ auto views_into_function(const expression_text& tree, const expression& view,
     }
     const auto* found = !at.valid() ? nullptr : scopes.lookup(name, at);
     if (found == nullptr || !followed.insert(found).second) return false;
-    const auto [initializer, initializer_at] = local_initializer(*found, scopes, referents);
-    const auto* whole = initializer == nullptr ? nullptr : whole_expression(initializer->tree());
-    return whole != nullptr && views_into_function(initializer->tree(), *whole, function, scopes,
+    const auto [text, whole, initializer_at] = local_initializer(*found, scopes, referents, at);
+    return whole != nullptr && views_into_function(*text, *whole, function, scopes,
                                                    initializer_at, referents, followed);
 }
 
@@ -916,15 +946,12 @@ auto captures_into_function(const expression_text& tree, const expression& value
     const auto* expression = find_function_expression(expressions, tree.tokens[whole.first].text);
     if (expression == nullptr && at.valid()) {
         const auto* found = scopes.lookup(tree.tokens[whole.first].text, at);
-        const auto [initializer, point] = found != nullptr
-            ? local_initializer(*found, scopes, referents)
-            : std::pair<const parsed_expression*, scope_point>{};
-        const auto* initial = initializer != nullptr ? whole_expression(initializer->tree())
-                                                     : nullptr;
+        const auto [text, initial, point] = found != nullptr
+            ? local_initializer(*found, scopes, referents, at) : initial_value{};
         if (initial == nullptr) return false;
-        const auto& named = unwrapped(initializer->tree(), *initial, point);
+        const auto& named = unwrapped(*text, *initial, point);
         expression = is_single_name(named)
-            ? find_function_expression(expressions, initializer->tree().tokens[named.first].text)
+            ? find_function_expression(expressions, text->tokens[named.first].text)
             : nullptr;
         at = point;
     }

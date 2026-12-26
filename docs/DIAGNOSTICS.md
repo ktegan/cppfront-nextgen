@@ -164,7 +164,7 @@ is current.
 | `function-parameter` | a parameter of function type | [LANGUAGE.md, Types](LANGUAGE.md#types): Function types |
 | `function-type-colon` | a function type written with `:` |  |
 | `function-type-named-returns` | a function type with named return values | [LANGUAGE.md, Types](LANGUAGE.md#types): Function types |
-| `function-type-parameter` | a function type parameter that is not `name: type`, or is `forward`, `this` or defaulted |  |
+| `function-type-parameter` | a function type parameter that is not `name: type`, is `forward`, `this` or defaulted, or is a pack whose type names none | [LANGUAGE.md, Types](LANGUAGE.md#types): Function types |
 | `function-type-return` | a function type without `-> R` | [LANGUAGE.md, Types](LANGUAGE.md#types): Function types |
 | `generated-assignment-member` | a generated assignment that cannot assign a base or member | [LANGUAGE.md, Types](LANGUAGE.md#types): Generated assignments |
 | `given-arguments` | an @given without a trait and a type | [experiments/given.md, Rules](experiments/given.md#rules) |

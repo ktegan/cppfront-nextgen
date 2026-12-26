@@ -1,0 +1,9 @@
+// Rejects a pack in a function type whose type names no pack.
+// Upstream: emits it, and Cpp1 rejects the expansion.
+// expect-error: the type of a function type's parameter pack must name a pack
+h: (x: int) -> int = x;
+
+main: () = {
+    p: *(xs...: int) -> int = h&;
+    _ = p;
+}

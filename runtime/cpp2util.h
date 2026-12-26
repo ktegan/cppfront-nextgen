@@ -1109,9 +1109,9 @@ auto with_seen(type_list<S...>*) -> type_list<T, S...>*;
 //  as its element; `void`, as a `std::shared_ptr<void>` points to, as
 //  `Unknown` says; a listed Cpp2 type, of which one being decided, as
 //  through its own `std::vector<node>`, owns what its other members do; never
-//  an iterator, a view or a function object, as a closure, which may capture
-//  addresses; else as `Unknown` says, for a class template only when its
-//  type arguments own theirs.
+//  an iterator or a class with a unary `*` and a `++`, a view or a function
+//  object, as a closure, which may capture addresses; else as `Unknown` says,
+//  for a class template only when its type arguments own theirs.
 template <bool Unknown, typename T, typename Seen>
 consteval auto owns() -> bool {
     using U = std::remove_cv_t<T>;
@@ -1133,7 +1133,7 @@ consteval auto owns() -> bool {
             return all_own<Unknown, next>(static_cast<typename U::__cpp2_data*>(nullptr));
         }
     }
-    else if constexpr (std::input_or_output_iterator<U> || std::ranges::view<U>
+    else if constexpr (std::input_or_output_iterator<U> || requires (U& t) { *t; ++t; } || std::ranges::view<U>
                        || requires { &U::operator(); }) {
         return false;
     }
@@ -1218,9 +1218,11 @@ template <typename T, typename U> struct owns_data<std::pair<T, U>> { using data
 template <typename T, typename D> struct owns_data<std::unique_ptr<T, D>> { using data = impl::data_of<impl::pointee<T>, D>; };
 template <typename T> struct owns_data<std::shared_ptr<T>> { using data = impl::data_of<impl::pointee<T>>; };
 //  What a smart pointer owns: a class with a virtual function may be the base
-//  of one that refers to more, so it owns as an unknown class does.
+//  of one that refers to more, so it owns as an unknown class does, unless
+//  `owns_data` describes it.
 template <typename T> struct owns_data<impl::pointee<T>> {
-    using data = std::conditional_t<std::is_polymorphic_v<T> && !std::is_final_v<T>,
+    using data = std::conditional_t<std::is_polymorphic_v<T> && !std::is_final_v<T>
+                                        && !requires { owns_data<T>::value; } && !requires { typename owns_data<T>::data; },
                                     impl::data_of<impl::unknown>, impl::data_of<T>>;
 };
 template <typename T> struct owns_data<std::allocator<T>> : std::true_type {};
